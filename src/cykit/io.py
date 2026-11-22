@@ -18,6 +18,14 @@ __all__ = ["concat_samples", "read_fcs", "read_fcs_dir", "split_samples"]
 # transformation / compensation by default.
 _SCATTER_RE = re.compile(r"^(fsc|ssc|bsc)[-_ ]?", re.IGNORECASE)
 _TIME_RE = re.compile(r"^time$", re.IGNORECASE)
+_OTHER_RE = re.compile(r"^(event_length|center|width|residual|offset|amplitude)$", re.IGNORECASE)
+
+# Detects CyTOF detector names: element-symbol + mass + "Di"  (e.g. La139Di, Sr88Di)
+_CYTOF_DI_RE = re.compile(r'^[A-Za-z]+\d+Di$', re.IGNORECASE)
+
+# Parses CyTOF $PnS strings: <mass><element>[_<antigen>]  (e.g. 139La_cParp, 88Sr)
+_CYTOF_MASS_RE = re.compile(r'^(\d+)([A-Za-z]+?)(?:_(.+))?$')
+
 
 
 def _sanitise_var_name(name: str) -> str:
@@ -38,11 +46,31 @@ def _sanitise_var_name(name: str) -> str:
     return name.replace("/", "_")
 
 
+def _detect_instrument(text: dict, channels: dict, channel_count: int) -> str:
+    """Detect whether the FCS file came from a CyTOF or a flow cytometer.
+
+    Checks ``$CYT`` first; falls back to scanning channel names for the ``Di``
+    suffix that CyTOF detectors use (e.g. ``La139Di``).
+    """
+    lowered = {k.lower().lstrip("$"): v for k, v in text.items()}
+    cyt = str(lowered.get("cyt", "")).lower()
+    if "helios" in cyt or "cytof" in cyt:
+        return "cytof"
+    pnns = [str(channels[i]["pnn"]).strip() for i in range(1, channel_count + 1)]
+    di_count = sum(1 for p in pnns if _CYTOF_DI_RE.match(p))
+    if di_count > len(pnns) * 0.5:
+        return "cytof"
+    return "flow"
+
+
 def _channel_kind(pnn: str) -> str:
-    if _TIME_RE.match(pnn.strip()):
+    pnn = pnn.strip()
+    if _TIME_RE.match(pnn):
         return "time"
-    if _SCATTER_RE.match(pnn.strip()):
+    if _SCATTER_RE.match(pnn):
         return "scatter"
+    if _OTHER_RE.match(pnn):
+        return "other"
     return "fluor"
 
 
@@ -61,7 +89,7 @@ def _build_var(flow_data, channel_count: int) -> pd.DataFrame:
 
     The ``label`` and ``kind`` columns are cykit's, not the file's: ``label``
     is the marker-and-detector name used for the var index and the axis titles,
-    ``kind`` is the scatter/fluor/time split that decides which channels
+    ``kind`` is the scatter/fluor/time/other split that decides which channels
     transforms and compensation touch by default.
     """
     rows = []
@@ -86,6 +114,78 @@ def _build_var(flow_data, channel_count: int) -> pd.DataFrame:
     # Index on the human-readable label; de-duplicate defensively.
     # Sanitise before de-duplicating, so two labels that differ only in a
     # character that sanitising removes still end up with distinct names.
+    labels = [_sanitise_var_name(lab) for lab in var["label"]]
+    seen: dict[str, int] = {}
+    unique = []
+    for lab in labels:
+        if lab in seen:
+            seen[lab] += 1
+            unique.append(f"{lab}.{seen[lab]}")
+        else:
+            seen[lab] = 0
+            unique.append(lab)
+    var.index = pd.Index(unique, name="var_names")
+    return var
+
+
+def _build_var_cytof(flow_data, channel_count: int) -> pd.DataFrame:
+    """Like :func:`_build_var` but adds CyTOF-specific columns.
+
+    For channels whose ``$PnN`` ends in ``Di`` (e.g. ``La139Di``), the
+    ``$PnS`` value is parsed as ``<mass><element>[_<antigen>]`` and the
+    columns ``mass``, ``element``, ``antigen`` are populated; ``kind`` is set
+    to ``"mass"``.  All other channels fall through to the same logic as
+    :func:`_build_var` and get ``mass=None``, ``element=None``,
+    ``antigen=""``.
+    """
+    rows = []
+    for i in range(1, channel_count + 1):
+        chan = flow_data.channels[i]
+        pnn = str(chan["pnn"]).strip()
+        pns = str(chan["pns"]).strip()
+        pne_decades, pne_offset = chan["pne"]
+
+        if _CYTOF_DI_RE.match(pnn):
+            m = _CYTOF_MASS_RE.match(pns)
+            if m:
+                mass = int(m.group(1))
+                element = m.group(2)
+                antigen = m.group(3) or ""
+            else:
+                mass = None
+                element = None
+                antigen = pns
+            marker = antigen
+            if antigen:
+                label = f"{antigen} ({mass}{element})" if m else f"{antigen} ({pnn})"
+            else:
+                label = f"{mass}{element}" if (mass is not None and element) else pnn
+            kind = "mass"
+        else:
+            mass = None
+            element = None
+            antigen = ""
+            marker = pns
+            label = f"{pns} ({pnn})" if pns and pns != pnn else pnn
+            kind = _channel_kind(pnn)
+
+        rows.append(
+            {
+                "channel": pnn,
+                "mass": mass,
+                "element": element,
+                "antigen": antigen,
+                "marker": marker,
+                "label": label,
+                "kind": kind,
+                "pnr": chan["pnr"],
+                "png": chan["png"],
+                "pne_decades": pne_decades,
+                "pne_offset": pne_offset,
+            }
+        )
+
+    var = pd.DataFrame(rows)
     labels = [_sanitise_var_name(lab) for lab in var["label"]]
     seen: dict[str, int] = {}
     unique = []
@@ -240,7 +340,8 @@ def read_fcs(
 
     n_ch = int(fd.channel_count)
     X = fd.as_array(preprocess=False)
-    var = _build_var(fd, n_ch)
+    instrument = _detect_instrument(fd.text, fd.channels, n_ch)
+    var = _build_var_cytof(fd, n_ch) if instrument == "cytof" else _build_var(fd, n_ch)
 
     is_integer_stored = fd.data_type.lower() == "i"
     for j, (_, row) in enumerate(var.iterrows()):
@@ -256,6 +357,7 @@ def read_fcs(
     )
 
     adata = ad.AnnData(X=np.ascontiguousarray(X, dtype=dtype), obs=obs, var=var)
+    adata.uns.setdefault("cykit", {})["instrument"] = instrument
     if store_raw:
         adata.layers["raw"] = adata.X.copy()
     adata.uns["fcs"] = {str(k): str(v) for k, v in fd.text.items()}

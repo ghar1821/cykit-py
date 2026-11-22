@@ -12,7 +12,7 @@ import anndata as ad
 import numpy as np
 import pandas as pd
 
-__all__ = ["concat_samples", "read_fcs", "read_fcs_dir", "split_samples"]
+__all__ = ["concat_samples", "read_fcs", "read_fcs_dir", "split_samples", "write_fcs"]
 
 # Channels that are not fluorescence measurements and should be excluded from
 # transformation / compensation by default.
@@ -440,6 +440,58 @@ def concat_samples(adatas: Sequence[ad.AnnData] | Iterable[ad.AnnData]) -> ad.An
         out = ad.concat(adatas, join="inner", index_unique=None, merge="first", uns_merge="first")
     out.obs_names_make_unique()
     return out
+
+
+def write_fcs(
+    adata: ad.AnnData,
+    path: str | os.PathLike,
+    *,
+    layer: str | None = None,
+) -> None:
+    """Write an AnnData to an FCS 3.1 file.
+
+    Uses ``fcswrite`` (``pip install fcswrite``) to write the data.
+    ``var['channel']`` is written as ``$PnN``; ``var['marker']`` as ``$PnS``
+    where the marker differs from the channel name.
+
+    Parameters
+    ----------
+    adata
+        AnnData to write. All events and channels are included.
+    path
+        Destination path (overwritten if it exists).
+    layer
+        Layer to write; ``None`` uses ``adata.X``.
+
+    Raises
+    ------
+    ImportError
+        If ``fcswrite`` is not installed.
+    """
+    try:
+        import fcswrite
+    except ImportError:
+        raise ImportError(
+            "fcswrite is required to export FCS files. "
+            "Install it with: pip install fcswrite"
+        ) from None
+
+    path = Path(path)
+    X = np.asarray(adata.X if layer is None else adata.layers[layer], dtype=np.float32)
+    chn_names = (
+        list(adata.var["channel"])
+        if "channel" in adata.var.columns
+        else list(adata.var_names)
+    )
+    extra: dict[str, str] = {}
+    if "marker" in adata.var.columns:
+        for i, (ch, m) in enumerate(
+            zip(chn_names, adata.var["marker"]), start=1
+        ):
+            if m and str(m) != str(ch):
+                extra[f"$P{i}S"] = str(m)
+
+    fcswrite.write_fcs(str(path), chn_names, X, text_kw_pr=extra)
 
 
 def split_samples(adata: ad.AnnData, key: str = "sample") -> dict[str, ad.AnnData]:

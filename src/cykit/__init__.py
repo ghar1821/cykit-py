@@ -17,7 +17,8 @@ from .gating import (
     rectangle_to_polygon,
     shapes_mask,
 )
-from .io import concat_samples, read_fcs, read_fcs_dir, split_samples
+from .io import concat_samples, read_fcs, read_fcs_dir, split_samples, write_fcs
+from .normalization import compute_bead_baseline, norm_beads
 from .plotting import gating_pdf, plot_biaxial, plot_gate
 from .scales import (
     AsinhScale,
@@ -62,6 +63,7 @@ __all__ = [
     "as_one_anndata",
     "asinh_transform",
     "compensate",
+    "compute_bead_baseline",
     "compute_spillover_matrix",
     "concat_samples",
     "current_compensation_window",
@@ -81,6 +83,7 @@ __all__ = [
     "get_fluor_channels",
     "get_scale",
     "logicle_transform",
+    "norm_beads",
     "open_napari",
     "open_napari_compensation",
     "open_napari_transform",
@@ -95,6 +98,7 @@ __all__ = [
     "split_samples",
     "subsample",
     "subset_controls",
+    "write_fcs",
     "write_spillover",
 ]
 

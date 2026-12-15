@@ -9,16 +9,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples"))
 
 
 def pytest_collection_modifyitems(config, items):
-    """Skip every test that opens a napari window when there is no OpenGL.
+    """Skip every test that opens a napari window when running on GitHub Actions.
 
-    napari's canvas queries OpenGL as soon as a viewer is built, and on a
-    machine without a usable context (GitHub's runners) that is a
-    segfault, not an exception, so it takes the whole run down. Every window in
-    the suite comes from ``make_napari_viewer``, directly or through another
-    fixture, so that is what we key on. Only on GitHub Actions: a local run
-    always opens the windows.
+    Most GitHub runners have no working OpenGL. napari needs OpenGL as soon as
+    a window is built, and without it Python crashes and the whole run stops.
+    This does not check for OpenGL. It only checks for GitHub Actions, so the
+    window tests always run anywhere else.
+
+    One GitHub job does have OpenGL. It sets ``CYKIT_WINDOW_TESTS=1`` to run
+    the window tests.
+
+    Every window in the tests comes from the ``make_napari_viewer`` fixture, so
+    the tests to skip are the ones that use it, directly or through another
+    fixture.
     """
     if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    if os.environ.get("CYKIT_WINDOW_TESTS") == "1":
         return
     skip = pytest.mark.skip(reason="no OpenGL context on this CI runner")
     for item in items:

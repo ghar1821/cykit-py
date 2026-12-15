@@ -10,3 +10,4 @@ dist/
 *.h5ad
 notebooks/
 .DS_Store
+CLAUDE.md

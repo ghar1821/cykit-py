@@ -211,7 +211,7 @@ def test_a_matrix_read_by_hand_can_be_applied(demo, tmp_path, true_spillover):
 
 def test_compensate_no_longer_takes_a_path(demo, tmp_path):
     """A path is not a matrix; nothing here guesses how to read one."""
-    (tmp_path / "s.csv").write_text("d,A,B\nA,1,0.12\nB,0.05,1\n")
+    (tmp_path / "s.csv").write_text("d,A,B\nA,1,0.12\nB,0.05,1\n", encoding="utf-8")
     with pytest.raises((TypeError, ValueError)):
         cykit.compensate(demo, str(tmp_path / "s.csv"))
 

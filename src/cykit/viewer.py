@@ -1576,10 +1576,15 @@ class CytoViewer:
         Raises
         ------
         ValueError
-            If nothing has been drawn on the canvas.
+            If nothing has been drawn on the canvas, if ``name`` is already an
+            ``obs`` column that is not a gate, or if ``parent`` is the gate
+            itself or is nested inside it.
         """
         if not len(self.gates.data):
             raise ValueError("draw a shape on the canvas first")
+        problem = self._gate_problem(name, parent)
+        if problem:
+            raise ValueError(problem)
         with self._quiet():
             self.w_gate_name.value = name
             self.w_parent.value = parent or "<none>"
@@ -1684,6 +1689,28 @@ class CytoViewer:
         gone = self.delete_gate(name)
         self.w_status.value = f"deleted {', '.join(gone)}"
 
+    def _gate_problem(self, name: str, parent: str | None) -> str | None:
+        """Why a gate cannot be saved under this name and parent, or None if it can."""
+        gates = self.adata.uns.get("cykit", {}).get("gates", {})
+        if name in self.adata.obs and name not in gates:
+            return (
+                f"{name!r} is already a column in adata.obs and is not a gate. "
+                "Saving a gate under that name would overwrite it, so choose another name"
+            )
+        if parent == name:
+            return "a gate cannot be its own parent"
+        # Walk up from the chosen parent. Reaching this gate on the way means
+        # the parent is nested inside it. ``seen`` stops the walk if the
+        # recorded gates already contain a loop.
+        seen = set()
+        above = parent
+        while above in gates and above not in seen:
+            seen.add(above)
+            above = gate_record(self.adata, above).parent
+            if above == name:
+                return f"{parent!r} is nested inside {name!r}, so it cannot also be its parent"
+        return None
+
     def _apply_gate(self):
         name = (self.w_gate_name.value or "").strip()
         if not name:
@@ -1693,8 +1720,9 @@ class CytoViewer:
             self.w_status.value = "draw a shape on the canvas first"
             return
         parent = None if self.w_parent.value == "<none>" else self.w_parent.value
-        if parent == name:
-            self.w_status.value = "a gate cannot be its own parent"
+        problem = self._gate_problem(name, parent)
+        if problem:
+            self.w_status.value = problem
             return
         replacing = name in self.adata.uns.get("cykit", {}).get("gates", {})
         mask = add_gate(

@@ -747,6 +747,54 @@ def test_a_gate_cannot_be_its_own_parent(cv):
     assert "own parent" in cv.w_status.value
 
 
+@pytest.mark.parametrize("descendant", ["child", "grandchild"])
+def test_a_gate_cannot_be_nested_inside_its_own_descendant(cv, descendant):
+    """Otherwise the two gates would each be inside the other, in an endless loop."""
+    import cykit
+
+    _make_hierarchy(cv)
+    cv.gates.add_polygons([_rect(cv, 3.5, 5.5, 0.5, 3.5)])
+    cv.apply_gate("grandchild", parent="child")
+    before = cv.adata.obs["parent"].copy()
+
+    cv.load_gate("parent")
+    cv.w_parent.value = descendant
+    cv.gates.data = []
+    cv.gates.add_polygons([_rect(cv, 4.0, 9.0, -2.0, 9.0)])
+    cv._apply_gate()
+
+    assert cykit.gate_record(cv.adata, "parent").parent == ""
+    assert cv.adata.obs["parent"].equals(before)
+    assert descendant in cv.w_status.value  # the message names the refused parent
+
+
+def test_a_gate_cannot_take_the_name_of_a_column_that_is_not_a_gate(cv):
+    """Gates are stored in ``obs``, beside columns such as the sample labels."""
+    before = cv.adata.obs["sample"].copy()
+
+    cv.gates.add_polygons([_rect(cv, 2.0, 9.0, -2.0, 9.0)])
+    cv.w_gate_name.value = "sample"
+    cv._apply_gate()
+
+    assert cv.adata.obs["sample"].equals(before)
+    assert "sample" not in cv.adata.uns.get("cykit", {}).get("gates", {})
+    assert "% of parent" not in cv.w_status.value  # it must not report success
+
+
+def test_apply_gate_raises_when_the_gate_is_refused(cv):
+    """Called from Python, a refusal must not look like a saved gate."""
+    _make_hierarchy(cv)
+    for name, parent, message in [
+        ("sample", None, "already a column"),
+        ("parent", "parent", "own parent"),
+        ("parent", "child", "nested inside"),
+    ]:
+        cv.gates.data = []
+        cv.gates.add_polygons([_rect(cv, 4.0, 9.0, -2.0, 9.0)])
+        with pytest.raises(ValueError, match=message):
+            cv.apply_gate(name, parent=parent)
+
+
 # --------------------------------------------------------------------------
 # applied gates stay on screen
 # --------------------------------------------------------------------------

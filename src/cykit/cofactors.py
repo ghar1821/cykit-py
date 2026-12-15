@@ -248,6 +248,19 @@ def _log_slider_class() -> type:
     return _LOG_SLIDER
 
 
+def _parse_cofactor(text: str) -> float | None:
+    """The number typed into a cofactor box, or None if it is not a number.
+
+    Commas and underscores between digits are allowed. Python reads the text
+    "nan" as a float, but it is not a usable cofactor, so it also gives None.
+    """
+    try:
+        value = float(text.replace(",", "").replace("_", ""))
+    except ValueError:
+        return None
+    return None if np.isnan(value) else value
+
+
 def _resolve_margin(margin: float) -> float:
     """Validate an axis margin, so a percentage typed as one is not 100x too wide."""
     value = float(margin)
@@ -741,6 +754,14 @@ class CofactorWindow:
             self._cy_row.label = "y cofactor" if self._y_tuned else "y (not transformed)"
             self.w_margin.value = round(self.margin * 100)
 
+    def _clamp(self, value: float) -> float:
+        """``value`` limited to ``cofactor_range``. NaN is refused."""
+        value = float(value)
+        if np.isnan(value):
+            raise ValueError("the cofactor is NaN (not a number), but it must be a positive number")
+        lo, hi = self.cofactor_range
+        return float(min(max(value, lo), hi))
+
     def set_cofactor(self, channel: str, value: float) -> None:
         """Set one channel's cofactor and redraw. The single mutation point.
 
@@ -750,11 +771,17 @@ class CofactorWindow:
             Channel to set, by var_name. Must be one this window is tuning.
         value
             The cofactor, clamped into ``cofactor_range``.
+
+        Raises
+        ------
+        KeyError
+            If ``channel`` is not being tuned.
+        ValueError
+            If ``value`` is NaN.
         """
         if channel not in self.cofactors:
             raise KeyError(f"{channel!r} is not one of the channels being tuned")
-        lo, hi = self.cofactor_range
-        self.cofactors[channel] = float(min(max(float(value), lo), hi))
+        self.cofactors[channel] = self._clamp(value)
         self.cofactors.adjusted.add(channel)
         self._bind()
         self.refresh()
@@ -820,9 +847,13 @@ class CofactorWindow:
         ----------
         value
             Cofactor to write, clamped into ``cofactor_range``.
+
+        Raises
+        ------
+        ValueError
+            If ``value`` is NaN.
         """
-        lo, hi = self.cofactor_range
-        value = float(min(max(float(value), lo), hi))
+        value = self._clamp(value)
         for name in self.cofactors:
             self.cofactors[name] = value
         self.cofactors.adjusted.clear()
@@ -861,9 +892,8 @@ class CofactorWindow:
         if not text:
             self._bind()
             return
-        try:
-            value = float(text.replace(",", "").replace("_", ""))
-        except ValueError:
+        value = _parse_cofactor(text)
+        if value is None:
             self.w_status.value = f"{text!r} is not a number"
             self._bind()
             return
@@ -878,9 +908,8 @@ class CofactorWindow:
         text = str(self.w_all.value).strip()
         if not text:
             return
-        try:
-            value = float(text.replace(",", "").replace("_", ""))
-        except ValueError:
+        value = _parse_cofactor(text)
+        if value is None:
             self.w_status.value = f"{text!r} is not a number"
             return
         lo, hi = self.cofactor_range
@@ -921,9 +950,11 @@ class CofactorWindow:
         j = find_channel_name(self.adata, channel)
         column = np.asarray(layer_matrix(self.adata, self.layer)[:, j]).ravel()
         full = np.ascontiguousarray(column, dtype=np.float32)
-        full = full[np.isfinite(full)]
+        # Missing and infinite values stay in ``raw``, so a position in it means
+        # the same event in every channel. The drawing functions leave them out.
         raw = full if self._rows is None else np.ascontiguousarray(full[self._rows])
-        data = _ChannelData(raw, full)
+        # The statistics are per channel, so they can use the finite values alone.
+        data = _ChannelData(raw, full[np.isfinite(full)])
 
         self._cache[channel] = data
         while len(self._cache) > CACHE_SIZE:

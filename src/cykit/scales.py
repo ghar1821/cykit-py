@@ -291,15 +291,15 @@ class LinearScale(Scale):
 
     name: str = "linear"
 
-    def forward(self, x):
+    def forward(self, x):  # numpydoc ignore=PR01
         """Data values to display coordinates; the identity."""
         return np.asarray(x, dtype=float)
 
-    def inverse(self, s):
+    def inverse(self, s):  # numpydoc ignore=PR01
         """Display coordinates to data values; the identity."""
         return np.asarray(s, dtype=float)
 
-    def ticks(self, lo, hi):
+    def ticks(self, lo, hi):  # numpydoc ignore=PR01
         """Round ticks at a 1/2/5 x 10^k step, about six of them, all within the range."""
         span = hi - lo
         if not np.isfinite(span) or span <= 0:
@@ -322,16 +322,16 @@ class LogScale(Scale):
     floor: float = 1.0
     name: str = "log"
 
-    def forward(self, x):
+    def forward(self, x):  # numpydoc ignore=PR01
         """``log10(x)``, with values at or below ``floor`` clamped to it."""
         x = np.asarray(x, dtype=float)
         return np.log10(np.maximum(x, self.floor))
 
-    def inverse(self, s):
+    def inverse(self, s):  # numpydoc ignore=PR01
         """``10 ** s``."""
         return np.power(10.0, np.asarray(s, dtype=float))
 
-    def ticks(self, lo, hi):
+    def ticks(self, lo, hi):  # numpydoc ignore=PR01
         """A labelled tick per decade, with unlabelled 2..9 x 10^k between."""
         lo_e, hi_e = int(np.floor(lo)), int(np.ceil(hi))
         major, labels, minor = [], [], []
@@ -366,15 +366,15 @@ class AsinhScale(Scale):
     cofactor: float = 5.0
     name: str = "asinh"
 
-    def forward(self, x):
+    def forward(self, x):  # numpydoc ignore=PR01
         """``asinh(x / cofactor)``."""
         return np.arcsinh(np.asarray(x, dtype=float) / self.cofactor)
 
-    def inverse(self, s):
+    def inverse(self, s):  # numpydoc ignore=PR01
         """``sinh(s) * cofactor``."""
         return np.sinh(np.asarray(s, dtype=float)) * self.cofactor
 
-    def ticks(self, lo, hi):
+    def ticks(self, lo, hi):  # numpydoc ignore=PR01
         """Decade ticks in data units, mirrored either side of zero."""
         d_lo, d_hi = self.inverse(np.array([lo, hi]))
         return _biex_ticks(self.forward, d_lo, d_hi, lo, hi)
@@ -454,7 +454,7 @@ class LogicleScale(Scale):
         self.f = mf_a * self.a
 
     # -- core biexponential -------------------------------------------------
-    def inverse(self, s):
+    def inverse(self, s):  # numpydoc ignore=PR01
         """Display coordinate (0..1) -> data value."""
         s = np.asarray(s, dtype=float)
         neg = s < self.x1
@@ -474,13 +474,13 @@ class LogicleScale(Scale):
             self._lut = (self.inverse(s), s)
         return self._lut
 
-    def forward(self, x):
+    def forward(self, x):  # numpydoc ignore=PR01
         """Data value -> display coordinate (0..1)."""
         data_grid, s_grid = self._lookup()
         x = np.asarray(x, dtype=float)
         return np.interp(x, data_grid, s_grid, left=s_grid[0], right=s_grid[-1])
 
-    def ticks(self, lo, hi):
+    def ticks(self, lo, hi):  # numpydoc ignore=PR01
         """Decade ticks in data units, mirrored either side of zero."""
         d_lo, d_hi = self.inverse(np.array([lo, hi]))
         return _biex_ticks(self.forward, float(d_lo), float(d_hi), lo, hi)
@@ -564,24 +564,24 @@ class PretransformedScale(Scale):
     inner: Scale
     name: str = "pretransformed"
 
-    def forward(self, x):
+    def forward(self, x):  # numpydoc ignore=PR01
         """The identity: the stored values are already display coordinates."""
         return np.asarray(x, dtype=float)
 
-    def inverse(self, s):
+    def inverse(self, s):  # numpydoc ignore=PR01
         """The identity. Use ``self.inner.inverse`` to reach raw units."""
         return np.asarray(s, dtype=float)
 
-    def ticks(self, lo, hi):
+    def ticks(self, lo, hi):  # numpydoc ignore=PR01
         """Decade ticks of ``inner``'s *raw* units, mirrored around zero."""
         d_lo, d_hi = self.inner.inverse(np.array([lo, hi]))
         return _biex_ticks(self.inner.forward, float(d_lo), float(d_hi), lo, hi)
 
-    def to_raw(self, s):
+    def to_raw(self, s):  # numpydoc ignore=PR01
         """Display coordinates to the original units, through ``inner``."""
         return self.inner.inverse(np.asarray(s, dtype=float))
 
-    def from_raw(self, x):
+    def from_raw(self, x):  # numpydoc ignore=PR01
         """The original units back to display coordinates, through ``inner``."""
         return self.inner.forward(np.asarray(x, dtype=float))
 

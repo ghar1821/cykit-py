@@ -175,6 +175,24 @@ def test_the_bulk_box_refuses_a_non_number_and_changes_nothing(cw):
     assert "not a number" in cw.w_status.value
 
 
+def test_the_bulk_box_refuses_nan_and_changes_nothing(cw):
+    """Python reads the text "nan" as a float, but it is not a usable cofactor."""
+    before = dict(cw.cofactors)
+    cw.w_all.value = "nan"
+    cw._all_entered()
+    assert dict(cw.cofactors) == before
+    assert "not a number" in cw.w_status.value
+
+
+def test_setting_a_nan_cofactor_from_python_is_refused(cw):
+    before = dict(cw.cofactors)
+    with pytest.raises(ValueError, match="NaN"):
+        cw.set_cofactor(cw.x, float("nan"))
+    with pytest.raises(ValueError, match="NaN"):
+        cw.set_all(float("nan"))
+    assert dict(cw.cofactors) == before
+
+
 def test_the_bulk_box_ignores_an_empty_entry(cw):
     before = dict(cw.cofactors)
     cw.set_cofactor(cw.x, 42.0)
@@ -276,6 +294,16 @@ def test_the_box_clamps_into_the_range_and_says_so(cw):
 def test_the_box_refuses_a_non_number_and_puts_the_value_back(cw):
     cw.set_cofactor(cw.x, 42.0)
     cw.w_cx_box.value = "nope"
+    cw._box_entered(cw.w_cx_box, "x")
+    assert cw.cofactors[cw.x] == pytest.approx(42.0)
+    assert "not a number" in cw.w_status.value
+    assert cw.w_cx_box.value == "42"
+
+
+def test_the_box_refuses_nan_and_puts_the_value_back(cw):
+    """Python reads the text "nan" as a float, but it is not a usable cofactor."""
+    cw.set_cofactor(cw.x, 42.0)
+    cw.w_cx_box.value = "nan"
     cw._box_entered(cw.w_cx_box, "x")
     assert cw.cofactors[cw.x] == pytest.approx(42.0)
     assert "not a number" in cw.w_status.value
@@ -545,6 +573,64 @@ def test_the_same_seed_draws_the_same_events(demo, make_napari_viewer):
         for _ in range(2)
     ]
     assert np.array_equal(made[0].p_density.image.data, made[1].p_density.image.data)
+
+
+# ----------------------------------------------------- missing or infinite values
+@pytest.mark.parametrize("bad", [np.nan, np.inf])
+@pytest.mark.parametrize("max_events", [None, 59_990])
+def test_the_window_opens_when_a_channel_has_missing_or_infinite_values(
+    demo, make_napari_viewer, bad, max_events
+):
+    """The demo file has 60,000 events, so 59,990 draws a random subset of them."""
+    import cykit
+    from cykit.cofactors import CofactorWindow
+
+    j = cykit.find_channel_name(demo, "CD3")
+    demo.layers["raw"][:50, j] = bad
+
+    window = CofactorWindow(
+        demo,
+        "raw",
+        x="CD3",
+        cofactor_range=RANGE,
+        bins=64,
+        max_events=max_events,
+        viewer=make_napari_viewer(),
+    )
+    assert window.p_density.image.data.max() > 0
+
+
+def test_missing_values_do_not_pair_x_and_y_from_different_events(demo, make_napari_viewer):
+    """Each point must use the x and y values of one event.
+
+    Both channels are missing 50 values, but in different events. The two
+    columns still have equal lengths once the missing values are dropped, so a
+    mismatch raises no error and only shows up as a wrong picture.
+    """
+    import cykit
+    from cykit.cofactors import CofactorWindow
+    from cykit.density import density_image
+
+    i, j = (cykit.find_channel_name(demo, name) for name in ("CD3", "FSC-A"))
+    demo.layers["raw"][:50, i] = np.nan
+    demo.layers["raw"][-50:, j] = np.nan
+
+    window = CofactorWindow(
+        demo,
+        "raw",
+        x="CD3",
+        y="FSC-A",
+        cofactor_range=RANGE,
+        bins=64,
+        max_events=None,
+        viewer=make_napari_viewer(),
+    )
+
+    raw = np.asarray(demo.layers["raw"], dtype=np.float32)
+    x = np.arcsinh(raw[:, i] / np.float32(window.cofactors[window.x]))
+    # density_image leaves out any event with a missing x or y.
+    expected = density_image(x, raw[:, j], window.p_density.axes, smooth=window.smooth)
+    assert np.allclose(window.p_density.image.data, expected, atol=1e-2)
 
 
 # --------------------------------------------------------------------- overlays

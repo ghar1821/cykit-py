@@ -35,11 +35,13 @@ line-length = 100
 
 [tool.numpydoc_validation]
 # Every public object has a docstring (GL08) that documents exactly its
-# parameters (PR01 missing, PR02 unknown). The Scale transform methods are
-# documented once, on cykit.scales.Scale. Private names (any part starting with
-# "_", which includes dunders and __init__) are not checked.
+# parameters (PR01 missing, PR02 unknown). The parameters of the Scale transform
+# methods are documented once, on cykit.scales.Scale. Each subclass method still
+# needs a docstring, and has a "numpydoc ignore=PR01" comment for its parameters.
+# Private classes, methods and functions (names starting with "_", which includes
+# __init__) are not checked. Public functions in a private module such as
+# _util.py are checked.
 checks = ["GL08", "PR01", "PR02"]
 exclude = [
-    '(^|\.)_',
-    '\.(forward|inverse|ticks|limits|to_raw|from_raw)$',
+    '\._',
 ]

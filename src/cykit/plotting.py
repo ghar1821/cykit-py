@@ -21,6 +21,7 @@ import numpy as np
 
 from ._util import LAYER_X, layer_matrix, subsample_indices
 from .density import Axes2D, density_image
+from .gating import _check_gate_name
 from .scales import (
     AsinhScale,
     LinearScale,
@@ -328,6 +329,7 @@ def plot_biaxial(
 
     highlight = None
     if color_by != "density":
+        _check_gate_name(adata, color_by)
         if color_by not in adata.obs:
             raise KeyError(f"no obs column {color_by!r} to colour by")
         highlight = np.asarray(adata.obs[color_by], dtype=bool)[mask]
@@ -385,6 +387,7 @@ def _resolve_mask(adata: ad.AnnData, subset) -> np.ndarray:
     if subset is None:
         return np.ones(adata.n_obs, dtype=bool)
     if isinstance(subset, str):
+        _check_gate_name(adata, subset)
         if subset not in adata.obs:
             raise KeyError(f"no obs column {subset!r} to subset on")
         return np.asarray(adata.obs[subset], dtype=bool)
@@ -404,6 +407,7 @@ def _draw_gate(ax, adata: ad.AnnData, name: str, x_name: str, y_name: str) -> No
     """Outline a recorded gate, if it was drawn on these two channels."""
     from .gating import gate_record
 
+    _check_gate_name(adata, name)
     if name not in adata.uns.get("cykit", {}).get("gates", {}):
         return
     record = gate_record(adata, name)

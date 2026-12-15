@@ -141,6 +141,41 @@ def shapes_mask(
 #: gate record survives a round trip through h5ad.
 LAYER_X = "X"
 
+#: What every gate's name starts with. A gate's name is also its ``obs`` column,
+#: so this makes gates stand out from the other columns.
+GATE_PREFIX = "gate_"
+
+
+def _new_gate_name(adata: ad.AnnData, name: str) -> str:
+    """The full name for a gate that is being made or replaced.
+
+    The prefix is added if it is missing. A gate already recorded under exactly
+    this name keeps it, because gates made by older versions have no prefix.
+    """
+    gates = adata.uns.get("cykit", {}).get("gates", {})
+    if name in gates or name.startswith(GATE_PREFIX):
+        return name
+    return GATE_PREFIX + name
+
+
+def _missing_prefix(adata: ad.AnnData, name: str) -> str | None:
+    """An error message if ``name`` is a gate's name without its prefix, else ``None``."""
+    full = GATE_PREFIX + name
+    if name not in adata.obs and full in adata.obs:
+        return f"no gate or obs column called {name!r}; did you mean {full!r}?"
+    return None
+
+
+def _check_gate_name(adata: ad.AnnData, name: str | None) -> None:
+    """Raise a ``KeyError`` if ``name`` is a gate's name without its prefix.
+
+    Several functions carry on without a gate they cannot find, which would
+    give a different result without saying so.
+    """
+    problem = _missing_prefix(adata, name) if name else None
+    if problem:
+        raise KeyError(problem)
+
 
 def _as_shapes(value) -> list[np.ndarray]:
     """Outlines from a record, as float arrays.
@@ -210,6 +245,7 @@ def gate_record(adata: ad.AnnData, name: str) -> GateRecord:
     """
     gates = adata.uns.get("cykit", {}).get("gates", {})
     if name not in gates:
+        _check_gate_name(adata, name)
         raise KeyError(f"no gate {name!r}; recorded gates are {sorted(gates)}")
     raw = dict(gates[name])
 
@@ -281,17 +317,22 @@ def add_gate(
 ) -> np.ndarray:
     """Record a gate as a boolean column in ``adata.obs``.
 
+    The gate's name is also its column, and starts with ``gate_``. Use that full
+    name wherever a gate is asked for afterwards.
+
     Parameters
     ----------
     adata
         The AnnData to annotate. Modified in place.
     name
-        Column name to write in ``adata.obs``. An existing column of the same
-        name is overwritten.
+        What to call the gate. ``gate_`` is put in front if it is not there
+        already, so both "cells" and "gate_cells" make the gate "gate_cells".
+        An existing column of that name is overwritten. A gate made by an older
+        version, without the prefix, is replaced under the name it has.
     mask
         Boolean mask over all ``adata.n_obs`` events.
     parent
-        Name of an existing gate to nest this one inside. The mask is
+        Full name of an existing gate to nest this one inside. The mask is
         intersected with it, so gates compose into a hierarchy the way they do
         in FlowJo. ``None`` gates the whole file.
     within
@@ -315,10 +356,18 @@ def add_gate(
     KeyError
         If ``parent`` names a gate that does not exist.
     """
+    return _store_gate(
+        adata, _new_gate_name(adata, name), mask, parent=parent, within=within, meta=meta
+    )
+
+
+def _store_gate(adata: ad.AnnData, name: str, mask, *, parent=None, within=None, meta=None):
+    """:func:`add_gate`, but with ``name`` used exactly as given."""
     mask = np.asarray(mask, dtype=bool)
     if mask.shape[0] != adata.n_obs:
         raise ValueError(f"mask has {mask.shape[0]} entries, expected {adata.n_obs}")
     if parent:
+        _check_gate_name(adata, parent)
         if parent not in adata.obs:
             raise KeyError(f"parent gate {parent!r} not in adata.obs")
         mask = mask & adata.obs[parent].to_numpy(dtype=bool)
@@ -357,6 +406,8 @@ def gate_stats(adata: ad.AnnData, name: str, parent: str | None = None) -> dict:
     dict
         ``gate``, ``n``, ``pct_total`` and, with ``parent``, ``pct_parent``.
     """
+    _check_gate_name(adata, name)
+    _check_gate_name(adata, parent)
     mask = adata.obs[name].to_numpy(dtype=bool)
     n = int(mask.sum())
     out = {"gate": name, "n": n, "pct_total": 100.0 * n / max(adata.n_obs, 1)}
@@ -431,6 +482,7 @@ def gate_children(adata: ad.AnnData, name: str) -> list[str]:
     list of str
         Child gate names, in the order they were recorded.
     """
+    _check_gate_name(adata, name)
     gates = adata.uns.get("cykit", {}).get("gates", {})
     return [g for g, record in gates.items() if str(record.get("parent") or "") == name]
 

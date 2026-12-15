@@ -117,7 +117,7 @@ def test_gate_from_a_rectangle(cv):
     cv.w_gate_name.value = "B cells"
     cv.w_gate_apply.clicked()
 
-    mask = cv.adata.obs["B cells"].to_numpy(dtype=bool)
+    mask = cv.adata.obs["gate_B cells"].to_numpy(dtype=bool)
     assert 0 < mask.sum() < cv.adata.n_obs
     # top-left of the canvas is low x (CD3) and high y (CD19)
     import cykit
@@ -126,7 +126,7 @@ def test_gate_from_a_rectangle(cv):
     cd19 = cv.adata.layers["asinh"][:, cykit.find_channel_name(cv.adata, "CD19")]
     assert cd19[mask].mean() > cd19[~mask].mean()
     assert cd3[mask].mean() < cd3[~mask].mean()
-    assert cv.adata.uns["cykit"]["gates"]["B cells"]["x"] == "CD3 (FITC-A)"
+    assert cv.adata.uns["cykit"]["gates"]["gate_B cells"]["x"] == "CD3 (FITC-A)"
 
 
 def test_gate_hierarchy_intersects_with_parent(cv):
@@ -137,17 +137,17 @@ def test_gate_hierarchy_intersects_with_parent(cv):
     gates.add_rectangles(np.array([[0, 0], [0, b], [b, b], [b, 0]]))
     cv.w_gate_name.value = "all"
     cv.w_gate_apply.clicked()
-    assert cv.adata.obs["all"].sum() == cv.adata.n_obs
+    assert cv.adata.obs["gate_all"].sum() == cv.adata.n_obs
 
     gates.data = []
     gates.add_rectangles(np.array([[0, 0], [0, b / 2], [b / 2, b / 2], [b / 2, 0]]))
-    cv.w_parent.value = "all"
+    cv.w_parent.value = "gate_all"
     cv.w_gate_name.value = "child"
     cv.w_gate_apply.clicked()
-    child = cv.adata.obs["child"].to_numpy(dtype=bool)
+    child = cv.adata.obs["gate_child"].to_numpy(dtype=bool)
     assert child.sum() > 0
-    assert (child & ~cv.adata.obs["all"].to_numpy(dtype=bool)).sum() == 0
-    assert cv.adata.uns["cykit"]["gates"]["child"]["parent"] == "all"
+    assert (child & ~cv.adata.obs["gate_all"].to_numpy(dtype=bool)).sum() == 0
+    assert cv.adata.uns["cykit"]["gates"]["gate_child"]["parent"] == "gate_all"
 
 
 def test_parent_gate_subsets_the_plotted_events(cv):
@@ -158,15 +158,15 @@ def test_parent_gate_subsets_the_plotted_events(cv):
     cv.w_gate_name.value = "g"
     cv.w_gate_apply.clicked()
     total = cv.selection_mask().sum()
-    cv.w_parent.value = "g"
+    cv.w_parent.value = "gate_g"
     assert cv.selection_mask().sum() < total
-    assert cv.selection_mask().sum() == cv.adata.obs["g"].sum()
+    assert cv.selection_mask().sum() == cv.adata.obs["gate_g"].sum()
 
 
 def test_gate_without_shapes_is_a_no_op(cv):
     cv.w_gate_name.value = "empty"
     cv.w_gate_apply.clicked()
-    assert "empty" not in cv.adata.obs
+    assert "gate_empty" not in cv.adata.obs
     assert "draw a shape" in cv.w_status.value
 
 
@@ -418,17 +418,17 @@ def test_a_child_gate_counts_only_what_was_drawn_for_it(cv):
     assert len(cv.applied.data) == 1
 
     child_box = (3.0, 5.0, 0.0, 2.0)
-    cv.w_parent.value = "parent"
+    cv.w_parent.value = "gate_parent"
     cv.gates.add_polygons([_rect(cv, *child_box)])
-    cv.apply_gate("child", parent="parent")
+    cv.apply_gate("child", parent="gate_parent")
 
     expected = _truth(cv.adata, "asinh", "CD3", "CD19", parent_box) & _truth(
         cv.adata, "asinh", "CD3", "CD19", child_box
     )
-    assert int(cv.adata.obs["child"].sum()) == int(expected.sum())
-    assert np.array_equal(cv.adata.obs["child"].to_numpy(), expected)
+    assert int(cv.adata.obs["gate_child"].sum()) == int(expected.sum())
+    assert np.array_equal(cv.adata.obs["gate_child"].to_numpy(), expected)
     # and the child is a strict subset of its parent
-    assert not (cv.adata.obs["child"] & ~cv.adata.obs["parent"]).any()
+    assert not (cv.adata.obs["gate_child"] & ~cv.adata.obs["gate_parent"]).any()
 
 
 def test_two_shapes_still_make_one_gate(cv):
@@ -440,12 +440,12 @@ def test_two_shapes_still_make_one_gate(cv):
     expected = _truth(cv.adata, "asinh", "CD3", "CD19", left) | _truth(
         cv.adata, "asinh", "CD3", "CD19", right
     )
-    assert int(cv.adata.obs["both"].sum()) == int(expected.sum())
+    assert int(cv.adata.obs["gate_both"].sum()) == int(expected.sum())
 
 
 @pytest.mark.parametrize(
     ("change", "value"),
-    [("w_bins", 128), ("w_parent", "seed"), ("w_y", "CD8 (APC-A)")],
+    [("w_bins", 128), ("w_parent", "gate_seed"), ("w_y", "CD8 (APC-A)")],
 )
 def test_a_shape_keeps_its_data_meaning_when_the_axes_move(cv, change, value):
     """The shape lives in pixels but means data; a rescale must not shift it."""
@@ -489,7 +489,7 @@ def test_events_off_the_axes_are_reported_not_hidden(cv):
 def test_apply_gate_needs_a_shape(cv):
     with pytest.raises(ValueError, match="draw a shape"):
         cv.apply_gate("nothing")
-    assert "nothing" not in cv.adata.obs
+    assert "gate_nothing" not in cv.adata.obs
 
 
 @pytest.fixture
@@ -560,10 +560,10 @@ def test_the_sample_list_narrows_to_one_curve(pair):
 def test_the_parent_gate_applies_to_the_curves(cv):
     cv.gates.add_polygons([_rect(cv, 3.0, 9.0, -2.0, 9.0)])
     cv.apply_gate("bright")
-    n = int(cv.adata.obs["bright"].sum())
+    n = int(cv.adata.obs["gate_bright"].sum())
 
     cv.w_plot.value = "histogram"
-    cv.w_parent.value = "bright"
+    cv.w_parent.value = "gate_bright"
     assert int(cv.histogram_groups()[0][1].sum()) == n
 
 
@@ -623,7 +623,7 @@ def test_an_empty_selection_draws_nothing(cv):
     cv.gates.add_polygons([_rect(cv, 100.0, 101.0, 100.0, 101.0)])
     cv.apply_gate("empty")
     cv.w_plot.value = "histogram"
-    cv.w_parent.value = "empty"
+    cv.w_parent.value = "gate_empty"
     assert cv.histogram_groups() == []
     assert len(cv.curves.data) == 0
 
@@ -636,13 +636,24 @@ def test_an_empty_selection_draws_nothing(cv):
 # --------------------------------------------------------------------------
 # revisiting a gate
 # --------------------------------------------------------------------------
+def _make_old_style(adata):
+    """Rename the gates as cykit did before gate names started with ``gate_``."""
+    gates = adata.uns["cykit"]["gates"]
+    old = {name: name.removeprefix("gate_") for name in gates}
+    adata.obs.rename(columns=old, inplace=True)
+    adata.uns["cykit"]["gates"] = {
+        old[name]: {**record, "parent": old.get(record["parent"], "")}
+        for name, record in gates.items()
+    }
+
+
 def _make_hierarchy(cv):
     cv.gates.add_polygons([_rect(cv, 2.0, 9.0, -2.0, 9.0)])
     cv.apply_gate("parent")
-    cv.w_parent.value = "parent"
+    cv.w_parent.value = "gate_parent"
     cv.gates.add_polygons([_rect(cv, 3.0, 6.0, 0.0, 4.0)])
-    cv.apply_gate("child", parent="parent")
-    return int(cv.adata.obs["parent"].sum()), int(cv.adata.obs["child"].sum())
+    cv.apply_gate("child", parent="gate_parent")
+    return int(cv.adata.obs["gate_parent"].sum()), int(cv.adata.obs["gate_child"].sum())
 
 
 def test_a_stored_gate_recomputes_to_exactly_what_was_drawn(cv):
@@ -651,7 +662,9 @@ def test_a_stored_gate_recomputes_to_exactly_what_was_drawn(cv):
 
     _make_hierarchy(cv)
     for name in ("parent", "child"):
-        assert np.array_equal(cykit.gate_mask(cv.adata, name), cv.adata.obs[name].to_numpy())
+        assert np.array_equal(
+            cykit.gate_mask(cv.adata, f"gate_{name}"), cv.adata.obs[f"gate_{name}"].to_numpy()
+        )
 
 
 def test_a_gate_can_be_put_back_on_the_canvas(cv):
@@ -659,19 +672,19 @@ def test_a_gate_can_be_put_back_on_the_canvas(cv):
     cv.w_x.value = "CD8 (APC-A)"  # wander off somewhere else first
     cv.gates.data = []
 
-    cv.load_gate("child")
+    cv.load_gate("gate_child")
     assert len(cv.gates.data) == 1
-    assert cv.w_gate_name.value == "child"
+    assert cv.w_gate_name.value == "gate_child"
     assert cv.w_x.value == "CD3 (FITC-A)"  # back in the plane it was drawn in
     assert cv.w_y.value == "CD19 (PE-A)"
-    assert cv.w_parent.value == "parent"  # its own parent, not itself
+    assert cv.w_parent.value == "gate_parent"  # its own parent, not itself
 
 
 def test_reapplying_an_untouched_gate_changes_nothing(cv):
     before = _make_hierarchy(cv)
-    cv.load_gate("parent")
+    cv.load_gate("gate_parent")
     cv.apply_gate("parent")
-    after = (int(cv.adata.obs["parent"].sum()), int(cv.adata.obs["child"].sum()))
+    after = (int(cv.adata.obs["gate_parent"].sum()), int(cv.adata.obs["gate_child"].sum()))
     assert after == before
 
 
@@ -680,49 +693,51 @@ def test_adjusting_a_gate_brings_its_children_along(cv):
     import cykit
 
     _, child_before = _make_hierarchy(cv)
-    cv.load_gate("parent")
+    cv.load_gate("gate_parent")
     cv.gates.data = []
     cv.gates.add_polygons([_rect(cv, 4.0, 9.0, -2.0, 9.0)])  # smaller
     cv.apply_gate("parent")
 
-    assert int(cv.adata.obs["child"].sum()) < child_before
-    assert np.array_equal(cykit.gate_mask(cv.adata, "child"), cv.adata.obs["child"].to_numpy())
-    assert not (cv.adata.obs["child"] & ~cv.adata.obs["parent"]).any()
-    assert "recomputed child" in cv.w_status.value
+    assert int(cv.adata.obs["gate_child"].sum()) < child_before
+    assert np.array_equal(
+        cykit.gate_mask(cv.adata, "gate_child"), cv.adata.obs["gate_child"].to_numpy()
+    )
+    assert not (cv.adata.obs["gate_child"] & ~cv.adata.obs["gate_parent"]).any()
+    assert "recomputed gate_child" in cv.w_status.value
 
 
 def test_a_grandchild_is_recomputed_too(cv):
     import cykit
 
     _make_hierarchy(cv)
-    cv.w_parent.value = "child"
+    cv.w_parent.value = "gate_child"
     cv.gates.add_polygons([_rect(cv, 3.5, 5.5, 0.5, 3.5)])
-    cv.apply_gate("grandchild", parent="child")
+    cv.apply_gate("grandchild", parent="gate_child")
 
-    cv.load_gate("parent")
+    cv.load_gate("gate_parent")
     cv.gates.data = []
     cv.gates.add_polygons([_rect(cv, 4.0, 9.0, -2.0, 9.0)])
     cv.apply_gate("parent")
 
-    assert cykit.gate_children(cv.adata, "child") == ["grandchild"]
+    assert cykit.gate_children(cv.adata, "gate_child") == ["gate_grandchild"]
     assert np.array_equal(
-        cykit.gate_mask(cv.adata, "grandchild"), cv.adata.obs["grandchild"].to_numpy()
+        cykit.gate_mask(cv.adata, "gate_grandchild"), cv.adata.obs["gate_grandchild"].to_numpy()
     )
-    assert not (cv.adata.obs["grandchild"] & ~cv.adata.obs["parent"]).any()
+    assert not (cv.adata.obs["gate_grandchild"] & ~cv.adata.obs["gate_parent"]).any()
 
 
 def test_deleting_a_gate_takes_its_children_with_it(cv):
     _make_hierarchy(cv)
-    assert cv.delete_gate("parent") == ["parent", "child"]
-    assert "parent" not in cv.adata.obs and "child" not in cv.adata.obs
-    assert "parent" not in cv.adata.uns["cykit"]["gates"]
+    assert cv.delete_gate("gate_parent") == ["gate_parent", "gate_child"]
+    assert "gate_parent" not in cv.adata.obs and "gate_child" not in cv.adata.obs
+    assert "gate_parent" not in cv.adata.uns["cykit"]["gates"]
     assert list(cv.w_gate_pick.choices) == ["<none>"]
 
 
 def test_deleting_a_gate_a_panel_was_using_frees_the_panel(cv):
     _make_hierarchy(cv)
-    cv.w_parent.value = "parent"
-    cv.delete_gate("parent")
+    cv.w_parent.value = "gate_parent"
+    cv.delete_gate("gate_parent")
     assert cv.panel.parent == "<none>"
 
 
@@ -731,63 +746,112 @@ def test_a_gate_with_no_outline_cannot_be_adjusted(cv):
 
     cykit.add_gate(cv.adata, "from a mask", np.ones(cv.adata.n_obs, dtype=bool))
     with pytest.raises(KeyError, match="no outline"):
-        cv.load_gate("from a mask")
+        cv.load_gate("gate_from a mask")
     with pytest.raises(KeyError, match="no gate"):
         cv.load_gate("never drawn")
 
 
 def test_a_gate_cannot_be_its_own_parent(cv):
     _make_hierarchy(cv)
-    cv.load_gate("child")
+    cv.load_gate("gate_child")
     cv._updating = True
-    cv.w_parent.value = "child"
+    cv.w_parent.value = "gate_child"
     cv._updating = False
     cv.gates.add_polygons([_rect(cv, 3.0, 6.0, 0.0, 4.0)])
     cv._apply_gate()
     assert "own parent" in cv.w_status.value
 
 
-@pytest.mark.parametrize("descendant", ["child", "grandchild"])
+@pytest.mark.parametrize("descendant", ["gate_child", "gate_grandchild"])
 def test_a_gate_cannot_be_nested_inside_its_own_descendant(cv, descendant):
     """Otherwise the two gates would each be inside the other, in an endless loop."""
     import cykit
 
     _make_hierarchy(cv)
     cv.gates.add_polygons([_rect(cv, 3.5, 5.5, 0.5, 3.5)])
-    cv.apply_gate("grandchild", parent="child")
-    before = cv.adata.obs["parent"].copy()
+    cv.apply_gate("grandchild", parent="gate_child")
+    before = cv.adata.obs["gate_parent"].copy()
 
-    cv.load_gate("parent")
+    cv.load_gate("gate_parent")
     cv.w_parent.value = descendant
     cv.gates.data = []
     cv.gates.add_polygons([_rect(cv, 4.0, 9.0, -2.0, 9.0)])
     cv._apply_gate()
 
-    assert cykit.gate_record(cv.adata, "parent").parent == ""
-    assert cv.adata.obs["parent"].equals(before)
+    assert cykit.gate_record(cv.adata, "gate_parent").parent == ""
+    assert cv.adata.obs["gate_parent"].equals(before)
     assert descendant in cv.w_status.value  # the message names the refused parent
 
 
-def test_a_gate_cannot_take_the_name_of_a_column_that_is_not_a_gate(cv):
-    """Gates are stored in ``obs``, beside columns such as the sample labels."""
+def test_a_gate_can_share_its_name_with_a_column_that_is_not_a_gate(cv):
+    """The gate is saved in ``gate_sample``, so the sample labels are not touched."""
     before = cv.adata.obs["sample"].copy()
 
     cv.gates.add_polygons([_rect(cv, 2.0, 9.0, -2.0, 9.0)])
-    cv.w_gate_name.value = "sample"
+    mask = cv.apply_gate("sample")
+    assert 0 < mask.sum() < cv.adata.n_obs
+    assert np.array_equal(cv.adata.obs["gate_sample"].to_numpy(), mask)
+    assert cv.adata.obs["sample"].equals(before)
+
+    cv.delete_gate("gate_sample")
+    assert "gate_sample" not in cv.adata.obs
+    assert cv.adata.obs["sample"].equals(before)
+
+
+def test_a_gate_cannot_overwrite_a_column_that_is_not_a_gate(cv):
+    """Someone's own ``gate_notes`` column is where a gate called "notes" would go."""
+    cv.adata.obs["gate_notes"] = "checked"
+    before = cv.adata.obs["gate_notes"].copy()
+
+    cv.gates.add_polygons([_rect(cv, 2.0, 9.0, -2.0, 9.0)])
+    cv.w_gate_name.value = "notes"
     cv._apply_gate()
 
-    assert cv.adata.obs["sample"].equals(before)
-    assert "sample" not in cv.adata.uns.get("cykit", {}).get("gates", {})
-    assert "% of parent" not in cv.w_status.value  # it must not report success
+    assert cv.adata.obs["gate_notes"].equals(before)
+    assert "notes" not in cv.adata.uns.get("cykit", {}).get("gates", {})
+    assert "already a column" in cv.w_status.value
+
+
+def test_the_gate_menus_show_gates_and_other_true_false_columns(cv):
+    _make_hierarchy(cv)
+    cv.adata.obs["live"] = np.arange(cv.adata.n_obs) % 2 == 0
+    cv._refresh_gate_choices()
+    for menu in (cv.w_parent, cv.w_gate_pick):
+        assert sorted(menu.choices) == ["<none>", "gate_child", "gate_parent", "live"]
+
+    # A column that is not a gate still works as a parent.
+    cv.w_parent.value = "live"
+    assert cv.selection_mask().sum() == cv.adata.obs["live"].sum()
+
+
+def test_a_gate_saved_before_the_prefix_keeps_its_name_when_redrawn(cv):
+    """Otherwise its children would go on using the old gate."""
+    _make_hierarchy(cv)
+    _make_old_style(cv.adata)
+    cv._refresh_gate_choices()
+    before = int(cv.adata.obs["child"].sum())
+
+    cv.load_gate("parent")
+    cv.gates.data = []
+    cv.gates.add_polygons([_rect(cv, 4.0, 9.0, -2.0, 9.0)])
+    mask = cv.apply_gate("parent")
+
+    assert np.array_equal(cv.adata.obs["parent"].to_numpy(), mask)
+    assert int(cv.adata.obs["child"].sum()) < before
+    assert not [c for c in cv.adata.obs if c.startswith("gate_")]
+    assert cv.delete_gate("parent") == ["parent", "child"]
+    assert "parent" not in cv.adata.obs and "child" not in cv.adata.obs
 
 
 def test_apply_gate_raises_when_the_gate_is_refused(cv):
     """Called from Python, a refusal must not look like a saved gate."""
     _make_hierarchy(cv)
+    cv.adata.obs["gate_notes"] = "checked"
     for name, parent, message in [
-        ("sample", None, "already a column"),
-        ("parent", "parent", "own parent"),
-        ("parent", "child", "nested inside"),
+        ("notes", None, "already a column"),
+        ("parent", "gate_parent", "own parent"),
+        ("parent", "gate_child", "nested inside"),
+        ("other", "child", "did you mean 'gate_child'"),
     ]:
         cv.gates.data = []
         cv.gates.add_polygons([_rect(cv, 4.0, 9.0, -2.0, 9.0)])
@@ -805,9 +869,9 @@ def test_an_applied_gate_stays_visible_and_labelled(cv):
     assert len(cv.gates.data) == 0  # the editable layer is clear ...
     assert len(cv.applied.data) == 1  # ... and the gate is still on screen
     assert cv.applied.visible is True
-    n = int(cv.adata.obs["lymphs"].sum())
+    n = int(cv.adata.obs["gate_lymphs"].sum())
     # The label goes on the text layer, which is the one that draws.
-    assert f"lymphs  {100 * n / cv.adata.n_obs:.1f}%" in [
+    assert f"gate_lymphs  {100 * n / cv.adata.n_obs:.1f}%" in [
         str(t) for t in cv.labels.text.string.array
     ]
 
@@ -815,14 +879,14 @@ def test_an_applied_gate_stays_visible_and_labelled(cv):
 def test_the_label_is_a_share_of_its_own_parent(cv):
     """Not of whatever the panel shows, or the same gate would read differently."""
     _make_hierarchy(cv)
-    parent_n = int(cv.adata.obs["parent"].sum())
-    child_n = int(cv.adata.obs["child"].sum())
+    parent_n = int(cv.adata.obs["gate_parent"].sum())
+    child_n = int(cv.adata.obs["gate_child"].sum())
     labels = [str(t) for t in cv.labels.text.string.array if "%" in str(t) and "  " in str(t)]
-    assert f"parent  {100 * parent_n / cv.adata.n_obs:.1f}%" in labels
-    assert f"child  {100 * child_n / parent_n:.1f}%" in labels
+    assert f"gate_parent  {100 * parent_n / cv.adata.n_obs:.1f}%" in labels
+    assert f"gate_child  {100 * child_n / parent_n:.1f}%" in labels
 
     # switching the panel's parent gate must not move the numbers
-    cv.w_parent.value = "parent"
+    cv.w_parent.value = "gate_parent"
     after = [str(t) for t in cv.labels.text.string.array if "%" in str(t) and "  " in str(t)]
     assert after == labels
 
@@ -837,7 +901,7 @@ def test_applied_gates_do_not_join_the_next_one(cv):
     cv.apply_gate("two")
 
     expected = _truth(cv.adata, "asinh", "CD3", "CD19", second)
-    assert int(cv.adata.obs["two"].sum()) == int(expected.sum())
+    assert int(cv.adata.obs["gate_two"].sum()) == int(expected.sum())
     assert len(cv.applied.data) == 2
 
 
@@ -868,10 +932,10 @@ def test_gate_labels_are_drawn_on_the_text_layer(cv):
     """On the shapes layer they did not show; the text layer is the one that draws."""
     _make_hierarchy(cv)
     labels = [str(t) for t in cv.labels.text.string.array]
-    parent_n = int(cv.adata.obs["parent"].sum())
-    child_n = int(cv.adata.obs["child"].sum())
-    assert f"parent  {100 * parent_n / cv.adata.n_obs:.1f}%" in labels
-    assert f"child  {100 * child_n / parent_n:.1f}%" in labels
+    parent_n = int(cv.adata.obs["gate_parent"].sum())
+    child_n = int(cv.adata.obs["gate_child"].sum())
+    assert f"gate_parent  {100 * parent_n / cv.adata.n_obs:.1f}%" in labels
+    assert f"gate_child  {100 * child_n / parent_n:.1f}%" in labels
 
 
 def test_gate_labels_stand_out_from_the_background(cv):
@@ -892,7 +956,7 @@ def test_a_label_sits_by_its_own_outline(cv):
     cv.apply_gate("g")
     (row, col, label) = cv._gate_labels[0]
     corners = np.asarray(cv.applied.data[0])
-    assert label.startswith("g  ")
+    assert label.startswith("gate_g  ")
     assert abs(col - corners[:, 1].min()) < 1.0
     assert row < corners[:, 0].min()  # just above it
 
@@ -949,8 +1013,8 @@ def test_a_gate_after_a_swap_uses_the_new_axes(cv):
 
     # x is now CD19 and y is CD3
     expected = _truth(cv.adata, "asinh", "CD19", "CD3", (0.0, 4.0, 3.0, 9.0))
-    assert int(cv.adata.obs["swapped"].sum()) == int(expected.sum())
-    assert cv.adata.uns["cykit"]["gates"]["swapped"]["x"] == "CD19 (PE-A)"
+    assert int(cv.adata.obs["gate_swapped"].sum()) == int(expected.sum())
+    assert cv.adata.uns["cykit"]["gates"]["gate_swapped"]["x"] == "CD19 (PE-A)"
 
 
 # --------------------------------------------------------------------------
@@ -1015,10 +1079,10 @@ def test_a_parent_gate_still_narrows_the_curves(three):
     three.set_plot(kind="density")
     three.gates.add_polygons([_rect(three, 3.0, 9.0, -2.0, 9.0)])
     three.apply_gate("bright")
-    three.set_plot(kind="histogram", parent="bright")
+    three.set_plot(kind="histogram", parent="gate_bright")
 
     for _, mask in three.histogram_groups():
-        assert not (mask & ~three.adata.obs["bright"].to_numpy()).any()
+        assert not (mask & ~three.adata.obs["gate_bright"].to_numpy()).any()
 
 
 # --------------------------------------------------------------------------
@@ -1063,14 +1127,14 @@ def test_gates_on_different_channel_pairs_in_one_session(cv):
     cv.gates.add_polygons([_rect(cv, 2.0, 9.0, -2.0, 9.0)])
     cv.apply_gate("cells")
 
-    cv.set_plot(x="CD8 (APC-A)", y="FSC-A", parent="cells")
+    cv.set_plot(x="CD8 (APC-A)", y="FSC-A", parent="gate_cells")
     cv.gates.add_polygons([_rect(cv, 2.0, 9.0, 0.0, 9e4)])
-    cv.apply_gate("cd8", parent="cells")
+    cv.apply_gate("cd8", parent="gate_cells")
 
     gates = cv.adata.uns["cykit"]["gates"]
-    assert (gates["cells"]["x"], gates["cells"]["y"]) == ("CD3 (FITC-A)", "CD19 (PE-A)")
-    assert (gates["cd8"]["x"], gates["cd8"]["y"]) == ("CD8 (APC-A)", "FSC-A")
-    assert not (cv.adata.obs["cd8"] & ~cv.adata.obs["cells"]).any()
+    assert (gates["gate_cells"]["x"], gates["gate_cells"]["y"]) == ("CD3 (FITC-A)", "CD19 (PE-A)")
+    assert (gates["gate_cd8"]["x"], gates["gate_cd8"]["y"]) == ("CD8 (APC-A)", "FSC-A")
+    assert not (cv.adata.obs["gate_cd8"] & ~cv.adata.obs["gate_cells"]).any()
 
 
 def test_gates_are_loaded_when_the_data_is_opened_again(demo, make_napari_viewer):
@@ -1082,16 +1146,16 @@ def test_gates_are_loaded_when_the_data_is_opened_again(demo, make_napari_viewer
     first = CytoViewer(demo, layer="asinh", x="CD3", y="CD19", bins=64, viewer=make_napari_viewer())
     first.gates.add_polygons([_rect(first, 2.0, 9.0, -2.0, 9.0)])
     first.apply_gate("cells")
-    n = int(demo.obs["cells"].sum())
+    n = int(demo.obs["gate_cells"].sum())
 
     again = CytoViewer(demo, layer="asinh", x="CD3", y="CD19", bins=64, viewer=make_napari_viewer())
     assert len(again.applied.data) == 1  # outlined where it was drawn
-    assert "cells" in list(again.w_gate_pick.choices)
-    assert "cells" in list(again.w_parent.choices)
+    assert "gate_cells" in list(again.w_gate_pick.choices)
+    assert "gate_cells" in list(again.w_parent.choices)
 
-    again.load_gate("cells")
+    again.load_gate("gate_cells")
     again.apply_gate("cells")
-    assert int(demo.obs["cells"].sum()) == n  # unchanged by the round trip
+    assert int(demo.obs["gate_cells"].sum()) == n  # unchanged by the round trip
 
 
 @pytest.fixture
@@ -1132,7 +1196,7 @@ def test_open_napari_reports_gates_when_verbose(demo, on_fixture_window, capsys)
     cykit.add_gate(demo, "earlier", np.ones(demo.n_obs, dtype=bool))
     cykit.open_napari(demo, "asinh", block=False, verbose=True)
     printed = capsys.readouterr().out
-    assert "loaded 1 gate(s): earlier" in printed
+    assert "loaded 1 gate(s): gate_earlier" in printed
     assert "gated: nothing new" in printed
 
 
@@ -1173,7 +1237,7 @@ def test_a_gate_on_all_samples_covers_them_all(pooled):
     pooled.apply_gate("singlets")
     labels = pooled.adata.obs["sample"].astype(str).to_numpy()
     for name in ("a", "b"):
-        assert int(pooled.adata.obs["singlets"][labels == name].sum()) > 0
+        assert int(pooled.adata.obs["gate_singlets"][labels == name].sum()) > 0
 
 
 def test_gating_one_sample_leaves_the_others_alone(pooled):
@@ -1183,27 +1247,27 @@ def test_gating_one_sample_leaves_the_others_alone(pooled):
     pooled.set_plot(samples=["a"])
     pooled.gates.add_polygons([_rect(pooled, 3.0, 9.0, 0.0, 4.0)])
     pooled.apply_gate("positive")
-    first = int(pooled.adata.obs["positive"][labels == "a"].sum())
+    first = int(pooled.adata.obs["gate_positive"][labels == "a"].sum())
     assert first > 0
-    assert int(pooled.adata.obs["positive"][labels == "b"].sum()) == 0
+    assert int(pooled.adata.obs["gate_positive"][labels == "b"].sum()) == 0
 
     pooled.set_plot(samples=["b"])
     pooled.gates.add_polygons([_rect(pooled, 3.0, 9.0, 0.0, 4.0)])
     pooled.apply_gate("positive")
     # b is gated now, and a still is -- the second apply used to wipe the first
-    assert int(pooled.adata.obs["positive"][labels == "a"].sum()) == first
-    assert int(pooled.adata.obs["positive"][labels == "b"].sum()) > 0
+    assert int(pooled.adata.obs["gate_positive"][labels == "a"].sum()) == first
+    assert int(pooled.adata.obs["gate_positive"][labels == "b"].sum()) > 0
 
 
 def test_regating_a_sample_can_still_turn_events_off(pooled):
     pooled.set_plot(samples=["a"])
     pooled.gates.add_polygons([_rect(pooled, 2.0, 9.0, -2.0, 9.0)])
     pooled.apply_gate("p")
-    wide = int(pooled.adata.obs["p"].sum())
+    wide = int(pooled.adata.obs["gate_p"].sum())
 
     pooled.gates.add_polygons([_rect(pooled, 6.0, 9.0, -2.0, 9.0)])
     pooled.apply_gate("p")
-    assert int(pooled.adata.obs["p"].sum()) < wide  # narrowing really narrows
+    assert int(pooled.adata.obs["gate_p"].sum()) < wide  # narrowing really narrows
 
 
 def test_splitting_back_out_keeps_the_gates(pooled):
@@ -1212,17 +1276,17 @@ def test_splitting_back_out_keeps_the_gates(pooled):
     pooled.gates.add_polygons([_rect(pooled, 2.0, 9.0, -2.0, 9.0)])
     pooled.apply_gate("singlets")
     for name in ("a", "b"):
-        pooled.set_plot(samples=[name], parent="singlets")
+        pooled.set_plot(samples=[name], parent="gate_singlets")
         pooled.gates.add_polygons([_rect(pooled, 3.0, 9.0, 0.0, 4.0)])
-        pooled.apply_gate("positive", parent="singlets")
+        pooled.apply_gate("positive", parent="gate_singlets")
 
     out = cykit.split_samples(pooled.adata)
     assert sorted(out) == ["a", "b"]
     for name, part in out.items():
         assert part.n_obs == 60_000
-        assert int(part.obs["positive"].sum()) > 0
-        assert not (part.obs["positive"] & ~part.obs["singlets"]).any()
-        assert sorted(part.uns["cykit"]["gates"]) == ["positive", "singlets"]
+        assert int(part.obs["gate_positive"].sum()) > 0
+        assert not (part.obs["gate_positive"] & ~part.obs["gate_singlets"]).any()
+        assert sorted(part.uns["cykit"]["gates"]) == ["gate_positive", "gate_singlets"]
 
 
 def test_open_napari_can_start_on_chosen_channels(demo, on_fixture_window):

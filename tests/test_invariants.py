@@ -148,8 +148,8 @@ def test_gate_on_one_sample_leaves_other_samples_false(two_samples):
 
     assert stored[in_a].all()
     assert not stored[~in_a].any()
-    assert two_samples.obs["g"].to_numpy(dtype=bool).tolist() == stored.tolist()
-    assert two_samples.uns["cykit"]["gates"]["g"]["n"] == int(in_a.sum())
+    assert two_samples.obs["gate_g"].to_numpy(dtype=bool).tolist() == stored.tolist()
+    assert two_samples.uns["cykit"]["gates"]["gate_g"]["n"] == int(in_a.sum())
 
 
 def test_regating_a_second_sample_keeps_the_first(two_samples):
@@ -164,7 +164,7 @@ def test_regating_a_second_sample_keeps_the_first(two_samples):
     stored = add_gate(two_samples, "g", everything, within=in_b)
 
     assert stored.all(), "A should have been kept while B was added"
-    assert two_samples.uns["cykit"]["gates"]["g"]["n"] == two_samples.n_obs
+    assert two_samples.uns["cykit"]["gates"]["gate_g"]["n"] == two_samples.n_obs
 
 
 def test_gate_without_within_rewrites_the_whole_column(two_samples):
@@ -215,9 +215,9 @@ def test_gate_records_survive_h5ad_as_arrays(demo, tmp_path):
     back = anndata.read_h5ad(path)
 
     # This is the shape that used to break the callers.
-    assert isinstance(back.uns["cykit"]["gates"]["lymphs"]["vertices"], np.ndarray)
+    assert isinstance(back.uns["cykit"]["gates"]["gate_lymphs"]["vertices"], np.ndarray)
 
-    record = cykit.gate_record(back, "lymphs")
+    record = cykit.gate_record(back, "gate_lymphs")
     assert record.has_outline()
     assert record.layer == "X"
     assert record.shape_types == ["polygon"]
@@ -225,8 +225,8 @@ def test_gate_records_survive_h5ad_as_arrays(demo, tmp_path):
     assert record.vertices[0].shape == (4, 2)
 
     # And the things that read a record all cope.
-    assert cykit.gate_mask(back, "lymphs").sum() == mask.sum()
-    cykit.plot_gate(back, "lymphs")
+    assert cykit.gate_mask(back, "gate_lymphs").sum() == mask.sum()
+    cykit.plot_gate(back, "gate_lymphs")
     cykit.gating_pdf(back, tmp_path / "gates.pdf")
 
 
@@ -235,13 +235,13 @@ def test_gate_order_is_parents_before_children(demo):
 
     everything = np.ones(demo.n_obs, dtype=bool)
     cykit.add_gate(demo, "cells", everything)
-    cykit.add_gate(demo, "singlets", everything, parent="cells")
-    cykit.add_gate(demo, "live", everything, parent="singlets")
+    cykit.add_gate(demo, "singlets", everything, parent="gate_cells")
+    cykit.add_gate(demo, "live", everything, parent="gate_singlets")
     cykit.add_gate(demo, "other", everything)
 
     order = cykit.gate_order(demo)
-    assert order.index("cells") < order.index("singlets") < order.index("live")
-    assert set(order) == {"cells", "singlets", "live", "other"}
+    assert order.index("gate_cells") < order.index("gate_singlets") < order.index("gate_live")
+    assert set(order) == {"gate_cells", "gate_singlets", "gate_live", "gate_other"}
 
 
 # --------------------------------------------------------------------------

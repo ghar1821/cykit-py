@@ -74,7 +74,7 @@ with a `sample` column:
 everything = {**controls, "unstained": unstained}
 pooled = cykit.open_napari(everything, "asinh")   # draw cells, then singlets, on all samples
 
-gated = cykit.subset_controls(cykit.split_samples(pooled), "singlets")
+gated = cykit.subset_controls(cykit.split_samples(pooled), "gate_singlets")
 unstained = gated.pop("unstained")
 ```
 
@@ -181,13 +181,13 @@ is. This is the `spillover=` argument, `"file"` by default. Controls carrying di
 matrices, or a diagonal that is not `1`, are an error rather than a guess. Pass
 a DataFrame to start from one you have, or `None` for the identity.
 
-The window writes nothing but the gates: `obs["positive"]` and
-`obs["negative"]` on each control, recorded like any other gate. So the matrix
+The window writes nothing but the gates: `obs["gate_positive"]` and
+`obs["gate_negative"]` on each control, recorded like any other gate. So the matrix
 can be recomputed without the window:
 
 ```python
 spill = cykit.compute_spillover_matrix(
-    gated, positive_gate="positive", negative_gate="negative",
+    gated, positive_gate="gate_positive", negative_gate="gate_negative",
     unstained=unstained, use_unstained=["CD8 (APC-A)"],   # only if you ticked any
 )
 ```
@@ -245,9 +245,9 @@ events pile up.
 
 ```python
 cykit.plot_biaxial(adata, "CD3", "CD19", layer="asinh")      # density
-cykit.plot_biaxial(adata, "CD3", "CD19", layer="asinh", color_by="lymphs")  # a gate over a density
+cykit.plot_biaxial(adata, "CD3", "CD19", layer="asinh", color_by="gate_lymphs")  # a gate over a density
 cykit.plot_biaxial(adata, "CD3", "CD19", layer="raw", cofactor=150)        # display-only arcsinh
-cykit.plot_gate(adata, "lymphocytes")                        # redraw a gate where it was drawn
+cykit.plot_gate(adata, "gate_lymphocytes")                   # redraw a gate where it was drawn
 ```
 
 Axes are labelled in raw units whenever the layer records the transform that
@@ -438,7 +438,7 @@ cykit.open_napari(adata, "asinh")   # opens napari; returns the data when you cl
 
 Gate as many times as you like in the one window: draw, apply, change the
 channels, set **parent gate** to what you just drew, gate again. Each gate is a
-boolean column in `adata.obs` and an outline in
+boolean column in `adata.obs`, whose name starts with `gate_`, and an outline in
 `adata.uns["cykit"]["gates"]`. Call it again on the same object and those gates
 come back with it.
 
@@ -448,7 +448,8 @@ come back with it.
 * The plot is a smoothed 2-D histogram; `log counts` is on by default so rare
   populations stay visible.
 * Select the **gates** layer, draw a polygon (or rectangle/ellipse), name it and
-  hit *apply gate from shapes*. The gate lands in `adata.obs[name]` as a
+  hit *apply gate from shapes*. A gate you name `cells` is called
+  `gate_cells` from then on. It lands in `adata.obs["gate_cells"]` as a
   boolean column and **stays on screen**, outlined on an *applied gates* layer
   and labelled with its name and its share of its own parent. The editable
   layer clears, so the next gate is only what you draw for it — draw several
@@ -529,11 +530,11 @@ Gate provenance (channels, layer, parent, counts) is kept in
 | `adata.layers["logicle"]` | logicle transformed (`logicle_transform`) |
 | `adata.obs["sample"]` | source file, for concatenated runs |
 | `adata.obs["file"]` | the path it was read from |
-| `adata.obs[<gate>]` | boolean gate membership |
+| `adata.obs["gate_<name>"]` | boolean gate membership. The column name is the gate's name. Gates from older versions have no `gate_` and keep their names |
 | `adata.uns["fcs"]` | the raw FCS TEXT keywords |
 | `adata.uns["spillover"]` | `$SPILLOVER` as a DataFrame, as the file wrote it |
 | `adata.uns["timestep"]` | `$TIMESTEP`, when the file gives one |
-| `adata.uns["cykit"]["gates"]` | one record per gate: channels, layer, parent, outline |
+| `adata.uns["cykit"]["gates"]` | one record per gate, by name: channels, layer, parent, outline |
 | `adata.uns["cykit"]["asinh_layers"]` | the cofactors behind *each* arcsinh layer, for the axis ticks |
 | `adata.uns["cykit"]["logicle_layers"]` | the `T`/`W`/`M`/`A` behind each logicle layer |
 | `adata.uns["cykit"]["asinh_layer"]`, `["logicle_layer"]` | the layer each transform wrote most recently |
@@ -629,7 +630,7 @@ use, so `import cykit` in a script that never opens a window never loads Qt.
 | --- | --- |
 | `gate_mask(adata, name)` | recompute a gate from the outline it was drawn with |
 | `recompute_gates(adata, name)` | bring its descendants back in line after it moved |
-| `add_gate(adata, name, mask)` | record a gate from a mask you worked out yourself |
+| `add_gate(adata, name, mask)` | record a gate from a mask you worked out yourself; `gate_` is put in front of the name |
 | `gate_record(adata, name)` | its outline, channels, layer and parent, decoded into a `GateRecord` |
 | `GateRecord` | that record: `x`, `y`, `layer`, `parent`, `vertices`, `has_outline()` |
 | `gate_stats(adata, name)` | count, percent of file, percent of parent |

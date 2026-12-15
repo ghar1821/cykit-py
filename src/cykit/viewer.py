@@ -26,7 +26,15 @@ import numpy as np
 import pandas as pd
 
 from .density import Axes2D, density_curve, density_image
-from .gating import add_gate, gate_children, gate_record, recompute_gates, shapes_mask
+from .gating import (
+    _missing_prefix,
+    _new_gate_name,
+    _store_gate,
+    gate_children,
+    gate_record,
+    recompute_gates,
+    shapes_mask,
+)
 from .plotting import axis_limits, axis_scale
 from .scales import LinearScale, Scale
 from .transforms import find_channel_name
@@ -1562,10 +1570,11 @@ class CytoViewer:
         Parameters
         ----------
         name
-            ``obs`` column to write. An existing gate of the same name is
-            overwritten.
+            What to call the gate. ``gate_`` is put in front if it is not there
+            already, and the result is also the gate's ``obs`` column. An
+            existing gate of the same name is overwritten.
         parent
-            Gate to nest inside, so the new one only ever contains events the
+            Full name of the gate to nest inside, so the new one only ever contains events the
             parent already held. ``None`` gates the current selection.
 
         Returns
@@ -1576,12 +1585,13 @@ class CytoViewer:
         Raises
         ------
         ValueError
-            If nothing has been drawn on the canvas, if ``name`` is already an
-            ``obs`` column that is not a gate, or if ``parent`` is the gate
-            itself or is nested inside it.
+            If nothing has been drawn on the canvas, if the gate's name is
+            already an ``obs`` column that is not a gate, or if ``parent`` is
+            missing its prefix, is the gate itself or is nested inside it.
         """
         if not len(self.gates.data):
             raise ValueError("draw a shape on the canvas first")
+        name = _new_gate_name(self.adata, name)
         problem = self._gate_problem(name, parent)
         if problem:
             raise ValueError(problem)
@@ -1699,6 +1709,8 @@ class CytoViewer:
             )
         if parent == name:
             return "a gate cannot be its own parent"
+        if parent and _missing_prefix(self.adata, parent):
+            return _missing_prefix(self.adata, parent)
         # Walk up from the chosen parent. Reaching this gate on the way means
         # the parent is nested inside it. ``seen`` stops the walk if the
         # recorded gates already contain a loop.
@@ -1719,13 +1731,14 @@ class CytoViewer:
         if not len(self.gates.data):
             self.w_status.value = "draw a shape on the canvas first"
             return
+        name = _new_gate_name(self.adata, name)
         parent = None if self.w_parent.value == "<none>" else self.w_parent.value
         problem = self._gate_problem(name, parent)
         if problem:
             self.w_status.value = problem
             return
         replacing = name in self.adata.uns.get("cykit", {}).get("gates", {})
-        mask = add_gate(
+        mask = _store_gate(
             self.adata,
             name,
             self.current_gate_mask(),

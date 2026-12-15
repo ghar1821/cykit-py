@@ -81,7 +81,7 @@ def test_biaxial_draws_rectangles(demo):
 # --------------------------------------------------------------------------
 # gates
 # --------------------------------------------------------------------------
-def _draw_gate(adata, name="lymphs"):
+def _draw_gate(adata, name="gate_lymphs"):
     x = np.asarray(adata.X[:, cykit.find_channel_name(adata, "CD3")], dtype=float)
     y = np.asarray(adata.X[:, cykit.find_channel_name(adata, "CD19")], dtype=float)
     verts = [[500.0, -200.0], [500.0, 2000.0], [20000.0, 2000.0], [20000.0, -200.0]]
@@ -109,7 +109,7 @@ def test_plot_gate_needs_a_recorded_gate(demo):
         cykit.plot_gate(demo, "never drawn")
     cykit.add_gate(demo, "bare", np.ones(demo.n_obs, dtype=bool))
     with pytest.raises(KeyError, match="did not record which channels"):
-        cykit.plot_gate(demo, "bare")
+        cykit.plot_gate(demo, "gate_bare")
 
 
 def test_a_gate_outline_is_skipped_on_the_wrong_axes(demo):
@@ -178,8 +178,8 @@ def _hierarchy(adata):
         )
 
     gate("lymphocytes", "CD3", "CD19", (2.0, 9.0, -2.0, 9.0))
-    gate("T cells", "CD3", "CD19", (3.0, 9.0, -2.0, 4.0), parent="lymphocytes")
-    gate("CD8+", "CD8", "CD3", (3.0, 9.0, 3.0, 9.0), parent="T cells")
+    gate("T cells", "CD3", "CD19", (3.0, 9.0, -2.0, 4.0), parent="gate_lymphocytes")
+    gate("CD8+", "CD8", "CD3", (3.0, 9.0, 3.0, 9.0), parent="gate_T cells")
     return adata
 
 
@@ -196,7 +196,7 @@ def test_gating_pdf_writes_a_page_per_gate(demo, tmp_path):
 
 def test_the_hierarchy_comes_out_parents_first(demo):
     _hierarchy(demo)
-    assert cykit.gate_order(demo) == ["lymphocytes", "T cells", "CD8+"]
+    assert cykit.gate_order(demo) == ["gate_lymphocytes", "gate_T cells", "gate_CD8+"]
 
 
 def test_each_gate_is_drawn_on_the_plane_it_was_drawn_in(demo):
@@ -206,7 +206,7 @@ def test_each_gate_is_drawn_on_the_plane_it_was_drawn_in(demo):
 
     _hierarchy(demo)
     _, axes = plt.subplots(1, 3)
-    for ax, name in zip(axes, ["lymphocytes", "T cells", "CD8+"]):
+    for ax, name in zip(axes, ["gate_lymphocytes", "gate_T cells", "gate_CD8+"]):
         _draw_gate_page(demo, demo, name, ax, plot_gate, {})
 
     # the last gate was drawn on a different pair, and follows it
@@ -214,10 +214,10 @@ def test_each_gate_is_drawn_on_the_plane_it_was_drawn_in(demo):
     assert axes[2].get_xlabel() == "CD8 (APC-A)"
     assert axes[2].get_ylabel() == "CD3 (FITC-A)"
     # each title carries its lineage and its share of its own parent
-    n = int(demo.obs["T cells"].sum())
-    total = int(demo.obs["lymphocytes"].sum())
+    n = int(demo.obs["gate_T cells"].sum())
+    total = int(demo.obs["gate_lymphocytes"].sum())
     title = axes[1].get_title(loc="left")
-    assert "lymphocytes > T cells" in title
+    assert "gate_lymphocytes > gate_T cells" in title
     assert f"{n:,} of {total:,}" in title and f"{100 * n / total:.1f}%" in title
 
 
@@ -232,9 +232,9 @@ def test_the_contents_page_lists_the_tree(demo):
     assert any("60,000 events" in t for t in text)
 
     cells = [c.get_text().get_text() for c in fig.axes[0].tables[0].get_celld().values()]
-    assert any(c.strip() == "lymphocytes" for c in cells)
-    assert any(c.startswith("    ") and c.strip() == "T cells" for c in cells)  # indented
-    assert f"{int(demo.obs['CD8+'].sum()):,}" in cells
+    assert any(c.strip() == "gate_lymphocytes" for c in cells)
+    assert any(c.startswith("    ") and c.strip() == "gate_T cells" for c in cells)  # indented
+    assert f"{int(demo.obs['gate_CD8+'].sum()):,}" in cells
 
 
 def test_gating_pdf_needs_something_to_draw(demo, tmp_path):

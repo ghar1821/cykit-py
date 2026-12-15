@@ -38,7 +38,7 @@ import pandas as pd
 
 from ._util import layer_matrix, subsample_indices
 from .density import Axes2D, density_curve, density_image
-from .gating import add_gate, gate_record
+from .gating import _new_gate_name, _store_gate, gate_record
 from .plotting import axis_limits, axis_scale
 from .scales import AsinhScale, PretransformedScale
 from .spillover import _resolve_detectors, compute_spillover_matrix
@@ -139,7 +139,9 @@ class CompensationWindow:
         Layer the matrix is computed from and applied to. ``"raw"`` by
         default: spillover is linear in the values as acquired.
     positive_gate, negative_gate
-        Names of the two gates written on each control.
+        Names of the two gates written on each control. ``gate_`` is put in
+        front if it is not there already. To use gates made by an older version,
+        which have no prefix, give the names they have, e.g. ``"positive"``.
     statistic
         ``"median"`` or ``"mean"``, passed to
         :func:`~cykit.compute_spillover_matrix`.
@@ -184,8 +186,8 @@ class CompensationWindow:
         *,
         spillover="file",
         raw_layer: str = "raw",
-        positive_gate: str = "positive",
-        negative_gate: str = "negative",
+        positive_gate: str = "gate_positive",
+        negative_gate: str = "gate_negative",
         statistic: str = "median",
         max_events: int | None = MAX_EVENTS,
         seed: int = 0,
@@ -225,8 +227,8 @@ class CompensationWindow:
         for adata in self.controls.values():
             layer_matrix(adata, self.layer)
             layer_matrix(adata, self.raw_layer)
-        self.positive_gate = str(positive_gate)
-        self.negative_gate = str(negative_gate)
+        self.positive_gate = self._full_gate_name(str(positive_gate))
+        self.negative_gate = self._full_gate_name(str(negative_gate))
         self.statistic = statistic
         self.bins = int(bins)
         self.tile = int(tile_bins)
@@ -1204,6 +1206,12 @@ class CompensationWindow:
         self.w_status.value = "copied — paste it into your notebook"
 
     # ------------------------------------------------------------------ gating
+    def _full_gate_name(self, name: str) -> str:
+        """``name`` with the gate prefix, unless a control already has ``name``."""
+        if any(name in control.obs for control in self.controls.values()):
+            return name
+        return _new_gate_name(next(iter(self.controls.values())), name)
+
     def _gate_name(self, target: str) -> str:
         """The control's gate a drawn interval becomes."""
         if target == "positive":
@@ -1279,7 +1287,7 @@ class CompensationWindow:
         if other in adata.obs and (mask & adata.obs[other].to_numpy(dtype=bool)).any():
             raise ValueError(f"the {target} interval overlaps this control's {other!r} gate")
 
-        add_gate(
+        _store_gate(
             adata,
             name,
             mask,
@@ -2432,8 +2440,8 @@ def open_napari_compensation(
     *,
     spillover="file",
     raw_layer: str = "raw",
-    positive_gate: str = "positive",
-    negative_gate: str = "negative",
+    positive_gate: str = "gate_positive",
+    negative_gate: str = "gate_negative",
     statistic: str = "median",
     max_events: int | None = MAX_EVENTS,
     tile_bins: int = 64,

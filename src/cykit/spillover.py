@@ -26,6 +26,7 @@ import numpy as np
 import pandas as pd
 
 from ._util import layer_matrix
+from .gating import _check_gate_name
 from .transforms import find_channel_name, get_fluor_channels
 
 __all__ = [
@@ -203,12 +204,12 @@ def compute_spillover_matrix(
         ``"median"`` (default, robust) or ``"mean"`` (as in the original
         paper). Applied to both populations.
     positive_gate
-        Name of a boolean ``obs`` column marking the stained events, as
-        written by :func:`~cykit.add_gate`. Falls back to the automatic split
+        Name of the gate, or other boolean ``obs`` column, marking the stained
+        events, e.g. ``"gate_positive"``. Falls back to the automatic split
         for any control that lacks the column.
     negative_gate
-        Name of a boolean ``obs`` column marking the control's negative
-        events, as drawn in :func:`~cykit.open_napari_compensation`. A
+        Name of the gate, or other boolean ``obs`` column, marking the
+        control's negative events, e.g. ``"gate_negative"``, as drawn in :func:`~cykit.open_napari_compensation`. A
         control that has it uses those events as its negative reference, even
         when ``unstained`` is given; one without it falls back to the whole
         ``unstained``, or else to every event outside the positive population.
@@ -298,6 +299,10 @@ def compute_spillover_matrix(
         )[:, columns]
         stained = matrix[:, row]
 
+        # Otherwise the gate would be ignored and the events split automatically.
+        _check_gate_name(control, positive_gate)
+        _check_gate_name(control, negative_gate)
+
         automatic = False
         if thresholds is not None and key in thresholds:
             threshold = float(thresholds[key])
@@ -386,7 +391,8 @@ def subset_controls(
     controls
         Maps detector to its control.
     gate
-        ``obs`` column to subset on, as gated with :func:`~cykit.gate`.
+        Name of the gate to keep, e.g. ``"gate_cells"``, or of another boolean
+        ``obs`` column.
     required
         Raise if a control has no such column. ``False`` passes it through
         whole, which is rarely what you want and never silent -- a control that
@@ -406,6 +412,7 @@ def subset_controls(
     """
     out = {}
     for key, adata in controls.items():
+        _check_gate_name(adata, gate)
         if gate not in adata.obs:
             if required:
                 raise KeyError(f"control {key!r} has no gate {gate!r}; gate it first")

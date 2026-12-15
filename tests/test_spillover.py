@@ -285,11 +285,11 @@ def test_a_matrix_built_from_hand_drawn_gates(controls, true_spillover, make_nap
         cv.apply_gate("positive")
 
     # each control keeps its own gate, because each is its own object
-    assert all("positive" in c.obs for c in stained.values())
-    assert all(int(c.obs["positive"].sum()) > 1000 for c in stained.values())
+    assert all("gate_positive" in c.obs for c in stained.values())
+    assert all(int(c.obs["gate_positive"].sum()) > 1000 for c in stained.values())
 
     spill = cykit.compute_spillover_matrix(
-        stained, unstained=unstained, positive_gate="positive", statistic="mean"
+        stained, unstained=unstained, positive_gate="gate_positive", statistic="mean"
     )
     assert np.allclose(spill.to_numpy(), true_spillover, atol=0.005)
 

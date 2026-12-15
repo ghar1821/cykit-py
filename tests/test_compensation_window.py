@@ -63,11 +63,11 @@ def test_gates_are_written_on_the_control_and_never_on_the_unstained(tubes, make
     control = stained[FLUOR[0]]
     raw = np.asarray(control.layers["raw"][:, cykit.find_channel_name(control, FLUOR[0])])
     assert np.array_equal(mask, raw > 1000.0)
-    assert np.array_equal(control.obs["positive"].to_numpy(), mask)
-    record = cykit.gate_record(control, "positive")
+    assert np.array_equal(control.obs["gate_positive"].to_numpy(), mask)
+    record = cykit.gate_record(control, "gate_positive")
     assert record.kind == "histogram" and record.x == FLUOR[0] and record.layer == "asinh"
     # Recorded so that the generic machinery recomputes the same events.
-    assert np.array_equal(cykit.gate_mask(control, "positive"), mask)
+    assert np.array_equal(cykit.gate_mask(control, "gate_positive"), mask)
     assert (
         list(unstained.obs.columns),
         repr(unstained.uns.get("cykit", {}).get("gates")),
@@ -86,7 +86,7 @@ def test_a_box_drawn_over_both_curves_gates_only_the_control(tubes, make_napari_
 
     mask = win.apply_gate("positive")
     assert mask.shape == (stained[FLUOR[0]].n_obs,)
-    assert "positive" not in unstained.obs
+    assert "gate_positive" not in unstained.obs
     assert len(win.gates.data) == 0
 
 
@@ -115,7 +115,7 @@ def test_compute_waits_for_every_control_then_matches_the_function(tubes, make_n
     assert win.source == "computed" and win.step == "check compensation"
     # The unstained plays no part: the same call without it gives the same matrix.
     expected = cykit.compute_spillover_matrix(
-        stained, positive_gate="positive", negative_gate="negative"
+        stained, positive_gate="gate_positive", negative_gate="gate_negative"
     )
     assert np.allclose(live.to_numpy(), expected.to_numpy())
 
@@ -394,20 +394,20 @@ def test_a_gate_can_be_put_back_adjusted_and_replaced(tubes, make_napari_viewer)
     control = stained[FLUOR[0]]
     shown = np.asarray(control.layers["asinh"][:, cykit.find_channel_name(control, FLUOR[0])])
     assert np.array_equal(mask, (shown >= narrower[0]) & (shown <= narrower[1]))
-    assert np.array_equal(control.obs["positive"].to_numpy(), mask)
+    assert np.array_equal(control.obs["gate_positive"].to_numpy(), mask)
 
 
 def test_moving_away_drops_an_edit_and_leaves_the_gate(tubes, make_napari_viewer):
     stained, _ = tubes
     win = _window(tubes, make_napari_viewer)
     win.apply_gate("positive", POSITIVE)
-    before = stained[FLUOR[0]].obs["positive"].to_numpy().copy()
+    before = stained[FLUOR[0]].obs["gate_positive"].to_numpy().copy()
     win.adjust_gate("positive")
     win.step_control(1)
     assert win.editing is None and len(win.gates.data) == 0
     win.step_control(-1)
     assert len(win.bands.data) == 1
-    assert np.array_equal(stained[FLUOR[0]].obs["positive"].to_numpy(), before)
+    assert np.array_equal(stained[FLUOR[0]].obs["gate_positive"].to_numpy(), before)
 
 
 def test_a_gate_can_be_deleted(tubes, make_napari_viewer):
@@ -417,9 +417,9 @@ def test_a_gate_can_be_deleted(tubes, make_napari_viewer):
     win.apply_gate("negative", NEGATIVE)
     win.delete_gate("negative")
     control = stained[FLUOR[0]]
-    assert "negative" not in control.obs
-    assert "negative" not in control.uns["cykit"]["gates"]
-    assert "positive" in control.obs
+    assert "gate_negative" not in control.obs
+    assert "gate_negative" not in control.uns["cykit"]["gates"]
+    assert "gate_positive" in control.obs
     assert win.gate_state(FLUOR[0]) == (True, False)
     assert len(win.bands.data) == 1
     with pytest.raises(ValueError, match="no negative gate"):
@@ -461,8 +461,8 @@ def test_a_control_can_take_its_negative_from_the_unstained(tubes, make_napari_v
     expected = cykit.compute_spillover_matrix(
         stained,
         unstained=unstained,
-        positive_gate="positive",
-        negative_gate="negative",
+        positive_gate="gate_positive",
+        negative_gate="gate_negative",
         use_unstained=[FLUOR[1]],
     )
     assert np.allclose(win.spillover.to_numpy(), expected.to_numpy())
@@ -478,7 +478,7 @@ def test_unticking_puts_the_controls_own_gate_back(tubes, make_napari_viewer):
     win.apply_gate("negative", NEGATIVE)
     win.set_use_unstained(True)
     assert len(win.bands.data) == 1  # the unused negative gate is not drawn
-    assert "negative" in win.controls[FLUOR[0]].obs  # ... but it is kept
+    assert "gate_negative" in win.controls[FLUOR[0]].obs  # ... but it is kept
     win.set_use_unstained(False)
     assert not win.uses_unstained(FLUOR[0])
     assert "use_unstained" not in win.controls[FLUOR[0]].uns["cykit"]
@@ -528,7 +528,9 @@ def test_each_gate_shows_its_median(tubes, make_napari_viewer):
     assert len(win.guides.data) == 2
     control = stained[FLUOR[0]]
     shown = _shown(control, FLUOR[0])
-    expected = sorted(np.median(shown[control.obs[g].to_numpy()]) for g in ("negative", "positive"))
+    expected = sorted(
+        np.median(shown[control.obs[f"gate_{g}"].to_numpy()]) for g in ("negative", "positive")
+    )
     step = (win.panel.axes.x_hi - win.panel.axes.x_lo) / win.bins
     assert np.allclose(_median_columns(win), expected, atol=step)
     assert not any(str(t).startswith("median") for t in win.labels.text.values)
@@ -715,7 +717,7 @@ def test_the_matrix_is_square_over_exactly_the_controls(tubes, true_spillover, m
     win.compute()
     assert list(win.spillover.index) == FLUOR[:2]
     expected = cykit.compute_spillover_matrix(
-        partial, positive_gate="positive", negative_gate="negative"
+        partial, positive_gate="gate_positive", negative_gate="gate_negative"
     )
     assert np.allclose(win.spillover.to_numpy(), expected.to_numpy())
 
@@ -736,3 +738,29 @@ def test_a_dropped_detectors_diagonal_does_not_matter(tubes, true_spillover, mak
     partial = {k: stained[k] for k in FLUOR[:2]}
     win = CompensationWindow(partial, unstained, "asinh", viewer=make_napari_viewer())
     assert win.spillover.shape == (2, 2)
+
+
+# ---------------------------------------------------------------- gate names
+def test_the_gates_can_be_given_other_names(tubes, make_napari_viewer):
+    """The window adds the prefix, so its gates are named like all the others."""
+    win = _window(tubes, make_napari_viewer, positive_gate="bright", negative_gate="gate_dim")
+    _gate_everything(win)
+    for control in win.controls.values():
+        assert cykit.gate_order(control) == ["gate_bright", "gate_dim"]
+    assert win.missing_gates() == []
+
+
+def test_gates_saved_before_the_prefix_can_still_be_used(tubes, make_napari_viewer):
+    """Their names have no prefix. Giving those names opens them as they are."""
+    win = _window(tubes, make_napari_viewer)
+    _gate_everything(win)
+    for control in win.controls.values():
+        gates = control.uns["cykit"]["gates"]
+        for name in list(gates):
+            gates[name.removeprefix("gate_")] = gates.pop(name)
+        control.obs.rename(columns=lambda c: c.removeprefix("gate_"), inplace=True)
+
+    again = _window(tubes, make_napari_viewer, positive_gate="positive", negative_gate="negative")
+    assert again.missing_gates() == []
+    again.apply_gate("positive", (POSITIVE[0] + 0.1, POSITIVE[1]))
+    assert sorted(cykit.gate_order(again.controls[again.control])) == ["negative", "positive"]
